@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2b2f4d">
+<title>Controle da fita LED</title>
+<style>
+  :root {
+    --bg: #2b2f4d;
+    --card: #353a5e;
+    --card2: #232743;
+    --text: #f2f3fa;
+    --muted: #a9aed0;
+    --accent: #36d1c4;
+    --danger: #ff6b6b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  .wrap { max-width: 460px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 20px; margin: 4px 0 0; text-align: center; font-weight: 600; }
+  .card { background: var(--card); border-radius: 16px; padding: 16px; }
+  .status { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #777; flex: none; }
+  .dot.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .status .txt { flex: 1; font-size: 14px; color: var(--muted); }
+  button { font: inherit; color: var(--text); border: 0; border-radius: 12px; padding: 12px 16px;
+    background: var(--card2); cursor: pointer; }
+  button.primary { background: var(--accent); color: #07201e; font-weight: 600; }
+  button:disabled { opacity: .4; cursor: default; }
+  .row { display: flex; gap: 10px; }
+  .row > button { flex: 1; }
+  .wheel-box { display: flex; justify-content: center; }
+  canvas#wheel { width: min(100%, 300px); aspect-ratio: 1; touch-action: none; border-radius: 50%; }
+  .label { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
+  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .sw { aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); padding: 0; }
+  .preview { height: 14px; border-radius: 7px; margin-top: 10px; background: #f00; }
+  .small { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .warn { background: #5a2d3a; color: #ffd6d6; border-radius: 12px; padding: 12px; font-size: 13px; line-height: 1.5; display: none; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  #log { font: 11px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); max-height: 140px; overflow: auto;
+    white-space: pre-wrap; margin-top: 8px; }
+  label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Controle da fita LED</h1>
+
+  <div class="warn" id="unsupported">
+    Este navegador não suporta Web Bluetooth. No iPhone, abra esta página no app
+    <b>Bluefy</b> (App Store). No Android ou no computador, use o <b>Chrome</b> ou o <b>Edge</b>.
+    A página precisa estar em HTTPS (ou localhost).
+  </div>
+
+  <div class="card">
+    <div class="status">
+      <span class="dot" id="dot"></span>
+      <span class="txt" id="status">Desconectado</span>
+      <button class="primary" id="btnConnect">Conectar</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="showAll"> Mostrar todos os dispositivos Bluetooth</label>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button id="btnOn" disabled>Ligar</button>
+      <button id="btnOff" disabled>Desligar</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="invert"> Inverter ligar/desligar (se os botões estiverem trocados)</label>
+  </div>
+
+  <div class="card">
+    <div class="wheel-box"><canvas id="wheel" width="600" height="600"></canvas></div>
+    <div class="preview" id="preview"></div>
+    <div class="label" style="margin-top:14px"><span>Saturação</span><span id="satVal">100%</span></div>
+    <input type="range" id="sat" min="0" max="1000" value="1000" disabled>
+  </div>
+
+  <div class="card">
+    <div class="label"><span>Brilho</span><span id="briVal">100%</span></div>
+    <input type="range" id="bri" min="3" max="1000" value="1000" disabled>
+  </div>
+
+  <div class="card">
+    <div class="label"><span>Cores rápidas</span></div>
+    <div class="swatches" id="swatches"></div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Registro técnico</summary>
+      <div id="log"></div>
+      <p class="small">Serviço FFF0, escrita na característica FFF3, notificações na FFF4.
+      Comandos no formato <code>BC cmd len dados 55</code>.</p>
+    </details>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ---------- Protocolo (extraído do app MR Star) ----------
+const SERVICE = 0xFFF0;
+const CHAR_WRITE = 0xFFF3;
+const CHAR_NOTIFY = 0xFFF4;
+
+const u16 = n => [(n >> 8) & 0xFF, n & 0xFF];
+function frame(cmd, data) {
+  return Uint8Array.from([0xBC, cmd, data.length, ...data, 0x55]);
+}
+const cmdPower   = on  => frame(0x01, [on ? 1 : 0]);
+const cmdColor   = (hue, sat) => frame(0x04, [...u16(hue), ...u16(sat), 0, 0]);   // hue 0-360, sat 0-1000
+const cmdBright  = v   => frame(0x05, [...u16(v), 0, 0, 0, 0]);                    // 3-1000
+
+// ---------- Estado ----------
+let device = null, writeChar = null;
+let hue = 0, sat = 1000, bri = 1000;
+
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  logEl.textContent = (t + '  ' + msg + '\n' + logEl.textContent).slice(0, 4000);
+}
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+
+// ---------- Fila de escrita (junta valores rápidos de slider) ----------
+const pending = new Map();
+let pumping = false;
+function enqueue(key, bytes) {
+  pending.set(key, bytes);
+  if (!pumping) pump();
+}
+async function pump() {
+  pumping = true;
+  try {
+    while (pending.size && writeChar) {
+      const [key, bytes] = pending.entries().next().value;
+      pending.delete(key);
+      try {
+        if (writeChar.writeValueWithoutResponse) await writeChar.writeValueWithoutResponse(bytes);
+        else await writeChar.writeValue(bytes);
+        log('→ ' + hex(bytes));
+      } catch (e) {
+        log('Erro ao enviar: ' + e.message);
+      }
+      await new Promise(r => setTimeout(r, 70));
+    }
+  } finally { pumping = false; }
+}
+
+// ---------- Conexão ----------
+function setStatus(text, connected) {
+  $('status').textContent = text;
+  $('dot').classList.toggle('on', !!connected);
+  $('btnConnect').textContent = connected ? 'Desconectar' : 'Conectar';
+  for (const id of ['btnOn', 'btnOff', 'sat', 'bri']) $(id).disabled = !connected;
+}
+
+async function connect() {
+  const opts = $('showAll').checked
+    ? { acceptAllDevices: true, optionalServices: [SERVICE] }
+    : { filters: [{ namePrefix: 'GATT' }, { services: [0x2022] }], optionalServices: [SERVICE] };
+  setStatus('Procurando…', false);
+  try {
+    device = await navigator.bluetooth.requestDevice(opts);
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    await openGatt();
+  } catch (e) {
+    log('Conexão cancelada/falhou: ' + e.message);
+    setStatus('Desconectado', false);
+  }
+}
+
+async function openGatt() {
+  setStatus('Conectando a ' + (device.name || 'dispositivo') + '…', false);
+  const server = await device.gatt.connect();
+  const svc = await server.getPrimaryService(SERVICE);
+  writeChar = await svc.getCharacteristic(CHAR_WRITE);
+  try {
+    const n = await svc.getCharacteristic(CHAR_NOTIFY);
+    await n.startNotifications();
+    n.addEventListener('characteristicvaluechanged', ev => {
+      log('← ' + hex(new Uint8Array(ev.target.value.buffer)));
+    });
+  } catch (e) { log('Notificações indisponíveis: ' + e.message); }
+  setStatus('Conectado: ' + (device.name || 'dispositivo'), true);
+  log('Conectado');
+  enqueue('bri', cmdBright(bri));
+  enqueue('color', cmdColor(hue, sat));
+}
+
+function onDisconnected() {
+  writeChar = null;
+  pending.clear();
+  setStatus('Desconectado', false);
+  log('Desconectado');
+}
+
+$('btnConnect').addEventListener('click', () => {
+  if (device && device.gatt.connected) device.gatt.disconnect();
+  else connect();
+});
+
+// ---------- Ligar / desligar ----------
+function power(on) {
+  const inv = $('invert').checked;
+  // Polaridade do comando 01 não confirmada no código do app; a caixa "Inverter" corrige se necessário.
+  enqueue('power', cmdPower(inv ? !on : on));
+}
+$('btnOn').addEventListener('click', () => power(true));
+$('btnOff').addEventListener('click', () => power(false));
+$('invert').checked = load('invert', '0') === '1';
+$('invert').addEventListener('change', e => store('invert', e.target.checked ? '1' : '0'));
+
+// ---------- Roda de cores ----------
+const canvas = $('wheel'), ctx = canvas.getContext('2d');
+function hsvToRgb(h, s, v) {
+  h = ((h % 360) + 360) % 360;
+  const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+let wheelImg = null;
+function drawWheel() {
+  const W = canvas.width, R = W / 2;
+  if (!wheelImg) {
+    wheelImg = ctx.createImageData(W, W);
+    const d = wheelImg.data;
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const dx = x - R + .5, dy = y - R + .5, dist = Math.hypot(dx, dy);
+      const i = (y * W + x) * 4;
+      if (dist > R) { d[i + 3] = 0; continue; }
+      const h = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+      const [r, g, b] = hsvToRgb(h, 1, 1);
+      // centro mais claro para mostrar a saturação
+      const s = dist / R;
+      d[i] = Math.round(r * s + 255 * (1 - s));
+      d[i + 1] = Math.round(g * s + 255 * (1 - s));
+      d[i + 2] = Math.round(b * s + 255 * (1 - s));
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(wheelImg, 0, 0);
+  // marcador
+  const a = hue * Math.PI / 180, rr = (sat / 1000) * R;
+  const px = R + Math.cos(a) * rr, py = R + Math.sin(a) * rr;
+  ctx.beginPath(); ctx.arc(px, py, 18, 0, 7);
+  ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#0006'; ctx.stroke();
+}
+
+function updatePreview() {
+  const [r, g, b] = hsvToRgb(hue, sat / 1000, 1);
+  $('preview').style.background = `rgb(${r},${g},${b})`;
+  $('satVal').textContent = Math.round(sat / 10) + '%';
+  $('sat').value = sat;
+}
+
+function applyColor(sendIt = true) {
+  updatePreview(); drawWheel();
+  store('hue', hue); store('sat', sat);
+  if (sendIt && writeChar) enqueue('color', cmdColor(hue, sat));
+}
+
+function fromPointer(ev) {
+  const rect = canvas.getBoundingClientRect();
+  const R = rect.width / 2;
+  const dx = ev.clientX - rect.left - R, dy = ev.clientY - rect.top - R;
+  hue = Math.round((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360);
+  // a roda só controla o matiz; a saturação fica no slider e no raio
+  sat = Math.max(0, Math.min(1000, Math.round(Math.hypot(dx, dy) / R * 1000)));
+  if (sat > 900) sat = 1000;       // borda = cor plena
+  applyColor();
+}
+let dragging = false;
+canvas.addEventListener('pointerdown', e => { dragging = true; canvas.setPointerCapture(e.pointerId); fromPointer(e); });
+canvas.addEventListener('pointermove', e => { if (dragging) fromPointer(e); });
+canvas.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+$('sat').addEventListener('input', e => { sat = +e.target.value; applyColor(); });
+
+// ---------- Brilho ----------
+function applyBri(sendIt = true) {
+  $('briVal').textContent = Math.round(bri / 10) + '%';
+  $('bri').value = bri;
+  store('bri', bri);
+  if (sendIt && writeChar) enqueue('bri', cmdBright(bri));
+}
+$('bri').addEventListener('input', e => { bri = Math.max(3, +e.target.value); applyBri(); });
+
+// ---------- Cores rápidas ----------
+const quick = [
+  ['Vermelho', 0, 1000], ['Laranja', 30, 1000], ['Amarelo', 60, 1000],
+  ['Verde', 120, 1000], ['Ciano', 180, 1000], ['Azul', 240, 1000],
+  ['Roxo', 270, 1000], ['Magenta', 300, 1000], ['Rosa', 330, 600],
+  ['Verde-limão', 90, 1000], ['Azul-claro', 200, 600], ['Lilás', 270, 450]
+];
+const sw = $('swatches');
+for (const [name, h, s] of quick) {
+  const b = document.createElement('button');
+  b.className = 'sw'; b.title = name; b.setAttribute('aria-label', name);
+  const [r, g, bl] = hsvToRgb(h, s / 1000, 1);
+  b.style.background = `rgb(${r},${g},${bl})`;
+  b.addEventListener('click', () => { hue = h; sat = s; applyColor(); });
+  sw.appendChild(b);
+}
+
+// ---------- Início ----------
+hue = +load('hue', 0); sat = +load('sat', 1000); bri = +load('bri', 1000);
+applyColor(false); applyBri(false);
+if (!navigator.bluetooth) {
+  $('unsupported').style.display = 'block';
+  $('btnConnect').disabled = true;
+}
+</script>
+</body>
+</html>
