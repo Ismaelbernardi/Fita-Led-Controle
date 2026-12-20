@@ -19,4 +19,19 @@ Serviço `FFF0`, escrita em `FFF3`, notificações em `FFF4`. Formato do quadro:
 | Cor | `BC 04 06 <matiz 2B> <saturação 2B> 00 00 55` (matiz 0-360, saturação 0-1000) |
 | Brilho | `BC 05 06 <valor 2B> 00 00 00 00 55` (3-1000) |
 
+| Modo pronto | `BC 06 02 <índice 2B> 55` (índices 1-10, 26-32, 35-62, 76-93) |
+| Sentido do efeito | `BC 07 01 <0\|1> 55` |
+| Velocidade | `BC 08 01 <0-100> 55` |
+| Quantidade de pixels | `BC 03 02 <8-300, 2B> 55` |
+| Ordem das cores | `BC 02 01 <1-6> 55` (RGB, RBG, GRB, GBR, BRG, BGR) |
+
+O controlador não tem comando para LEDs individuais: o app original só envia cor/brilho da fita inteira e escolhe efeitos prontos.
+
+## Recursos da página
+
+- Cor (roda + saturação), brilho, cores rápidas, ligar/desligar.
+- 52 modos prontos do app, com velocidade e sentido.
+- Editor de ciclos próprios (sequência de cores com tempo, transição suave ou corte), com exemplos.
+- Ajustes: quantidade de pixels e ordem das cores.
+
 Extraído do app MR Star 1.0.1 (com.frok.mrstar) e confirmado em teste com a fita.

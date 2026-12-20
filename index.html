@@ -21,6 +21,7 @@
   body { padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
   .wrap { max-width: 460px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   h1 { font-size: 20px; margin: 4px 0 0; text-align: center; font-weight: 600; }
+  h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
   .card { background: var(--card); border-radius: 16px; padding: 16px; }
   .status { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: #777; flex: none; }
@@ -29,6 +30,7 @@
   button { font: inherit; color: var(--text); border: 0; border-radius: 12px; padding: 12px 16px;
     background: var(--card2); cursor: pointer; }
   button.primary { background: var(--accent); color: #07201e; font-weight: 600; }
+  button.danger { background: var(--danger); color: #2a0b0b; font-weight: 600; }
   button:disabled { opacity: .4; cursor: default; }
   .row { display: flex; gap: 10px; }
   .row > button { flex: 1; }
@@ -45,6 +47,32 @@
   #log { font: 11px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); max-height: 140px; overflow: auto;
     white-space: pre-wrap; margin-top: 8px; }
   label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  input[type=number], select {
+    font: inherit; color: var(--text); background: var(--card2); border: 1px solid #4a5080;
+    border-radius: 10px; padding: 9px 10px; min-width: 0; }
+  select { width: 100%; }
+
+  /* modos */
+  .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin: 0 -4px 10px; padding-left: 4px; }
+  .tab { flex: none; padding: 8px 14px; border-radius: 999px; font-size: 13px; }
+  .tab.active { background: var(--accent); color: #07201e; font-weight: 600; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mode { text-align: left; font-size: 13px; line-height: 1.3; padding: 10px 12px; min-height: 52px; }
+  .mode.active { outline: 2px solid var(--accent); }
+  .seg { display: flex; gap: 8px; }
+  .seg button { flex: 1; font-size: 13px; }
+  .seg button.active { background: var(--accent); color: #07201e; font-weight: 600; }
+
+  /* ciclos */
+  .steps { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+  .step { display: grid; grid-template-columns: 44px 1fr 64px 34px; gap: 8px; align-items: center;
+    background: var(--card2); border-radius: 12px; padding: 8px; }
+  .step input[type=color] { width: 44px; height: 38px; border: 0; padding: 0; background: none; }
+  .step input[type=range] { height: 24px; }
+  .step .bl { font-size: 11px; color: var(--muted); }
+  .step button { padding: 6px; }
+  .step input[type=number] { width: 100%; padding: 7px 6px; }
+  .cyc-state { font-size: 13px; color: var(--accent); min-height: 18px; }
 </style>
 </head>
 <body>
@@ -75,6 +103,7 @@
   </div>
 
   <div class="card">
+    <h2>Cor</h2>
     <div class="wheel-box"><canvas id="wheel" width="600" height="600"></canvas></div>
     <div class="preview" id="preview"></div>
     <div class="label" style="margin-top:14px"><span>Saturação</span><span id="satVal">100%</span></div>
@@ -89,6 +118,65 @@
   <div class="card">
     <div class="label"><span>Cores rápidas</span></div>
     <div class="swatches" id="swatches"></div>
+  </div>
+
+  <div class="card">
+    <h2>Modos prontos</h2>
+    <div class="tabs" id="modeTabs"></div>
+    <div class="modes" id="modeList"></div>
+    <div class="label" style="margin-top:16px"><span>Velocidade do efeito</span><span id="spdVal">50</span></div>
+    <input type="range" id="spd" min="0" max="100" value="50" disabled>
+    <div class="label" style="margin-top:8px"><span>Sentido do efeito</span></div>
+    <div class="seg">
+      <button id="dir0" disabled>Sentido 1</button>
+      <button id="dir1" disabled>Sentido 2</button>
+    </div>
+    <p class="small">Um dos sentidos é do início ao fim da fita e o outro é o inverso. Teste para ver qual é qual.</p>
+  </div>
+
+  <div class="card">
+    <h2>Ciclos personalizados</h2>
+    <select id="preset">
+      <option value="">Carregar um exemplo…</option>
+      <option value="rainbow">Arco-íris</option>
+      <option value="breathe">Respiração (cor atual)</option>
+      <option value="strobe">Estrobo (cor atual)</option>
+      <option value="police">Polícia (vermelho e azul)</option>
+      <option value="fire">Fogueira</option>
+    </select>
+    <div class="steps" id="steps"></div>
+    <div class="row">
+      <button id="addStep">+ Etapa</button>
+      <button id="clearSteps">Limpar</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="fade" checked> Transição suave entre as etapas</label>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="cycGo" disabled>▶ Iniciar ciclo</button>
+    </div>
+    <div class="cyc-state" id="cycState"></div>
+    <p class="small">O ciclo é enviado pela página: ela precisa ficar aberta e com a tela ligada. Vale para a fita toda
+    (o controlador não aceita LEDs individuais). Em ritmos muito rápidos o Bluetooth não acompanha; abaixo de 0,3 s por etapa
+    a transição suave perde fluidez.</p>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Ajustes da fita</summary>
+      <div class="label" style="margin-top:12px"><span>Quantidade de pixels (8 a 300)</span></div>
+      <div class="row">
+        <input type="number" id="pixels" min="8" max="300" value="30" style="flex:1">
+        <button id="pixelsGo" disabled>Aplicar</button>
+      </div>
+      <div class="label" style="margin-top:12px"><span>Ordem das cores</span></div>
+      <div class="row">
+        <select id="order" style="flex:1">
+          <option value="1">RGB</option><option value="2">RBG</option><option value="3">GRB</option>
+          <option value="4">GBR</option><option value="5">BRG</option><option value="6">BGR</option>
+        </select>
+        <button id="orderGo" disabled>Aplicar</button>
+      </div>
+      <p class="small">Se vermelho aparecer como outra cor, troque a ordem. Estes ajustes ficam gravados no controlador da fita.</p>
+    </details>
   </div>
 
   <div class="card">
@@ -116,9 +204,38 @@ const u16 = n => [(n >> 8) & 0xFF, n & 0xFF];
 function frame(cmd, data) {
   return Uint8Array.from([0xBC, cmd, data.length, ...data, 0x55]);
 }
-const cmdPower   = on  => frame(0x01, [on ? 1 : 0]);
-const cmdColor   = (hue, sat) => frame(0x04, [...u16(hue), ...u16(sat), 0, 0]);   // hue 0-360, sat 0-1000
-const cmdBright  = v   => frame(0x05, [...u16(v), 0, 0, 0, 0]);                    // 3-1000
+const cmdPower  = on  => frame(0x01, [on ? 1 : 0]);
+const cmdOrder  = n   => frame(0x02, [n]);                                  // 1..6 = RGB,RBG,GRB,GBR,BRG,BGR
+const cmdPixels = n   => frame(0x03, u16(n));                               // 8-300
+const cmdColor  = (hue, sat) => frame(0x04, [...u16(hue), ...u16(sat), 0, 0]); // hue 0-360, sat 0-1000
+const cmdBright = v   => frame(0x05, [...u16(v), 0, 0, 0, 0]);              // 3-1000
+const cmdMode   = i   => frame(0x06, [Math.floor(i / 255), i % 255]);       // índice do efeito
+const cmdDir    = d   => frame(0x07, [d ? 1 : 0]);
+const cmdSpeed  = v   => frame(0x08, [v]);                                  // 0-100
+
+// Efeitos do app (índice → nome). Cada aba do app tem uma faixa de índices.
+const MODES = [
+  { tab: 'Básico', items: [
+    [1, 'Loop automático'], [2, 'Sinfonia'], [3, 'Energia colorida'], [4, 'Salto colorido'],
+    [7, 'Estrobo de 7 cores'], [10, 'Gradiente de 7 cores'], [26, 'Tremulação colorida'],
+    [27, 'Tremulação vermelho-verde-azul'], [29, 'Pincel colorido'], [30, 'Pincel vermelho-verde-azul'],
+    [31, 'Pincel amarelo-ciano-roxo'], [32, 'Pincel colorido com fechamento']] },
+  { tab: 'Abre e fecha', items: [
+    [35, '7 cores'], [36, 'Vermelho-verde-azul'], [37, 'Amarelo-ciano-roxo'], [38, 'Vermelho'],
+    [39, 'Verde'], [40, 'Azul'], [41, 'Amarelo'], [42, 'Ciano'], [43, 'Roxo'], [44, 'Branco']] },
+  { tab: 'Transição', items: [
+    [45, '7 cores, claro e escuro'], [46, 'Azul-vermelho-verde'], [47, 'Violeta-verde-amarelo'],
+    [48, 'Vermelho'], [49, 'Verde'], [50, 'Azul'], [51, 'Ciano'], [52, 'Amarelo'], [53, 'Roxo'], [54, 'Branco']] },
+  { tab: 'Água corrente', items: [
+    [55, '7 cores'], [56, 'Azul-verde-vermelho'], [57, 'Roxo-verde-amarelo'], [58, 'Vermelho-verde'],
+    [59, 'Verde-azul'], [60, 'Amarelo-azul'], [61, 'Amarelo-ciano'], [62, 'Azul-roxo']] },
+  { tab: 'Rastro', items: [
+    [76, '7 cores'], [77, 'Vermelho'], [78, 'Verde'], [79, 'Azul'], [80, 'Amarelo'],
+    [81, 'Ciano'], [82, 'Roxo'], [83, 'Branco']] },
+  { tab: 'Corrida', items: [
+    [84, 'Vermelho'], [85, 'Verde'], [86, 'Azul'], [87, 'Amarelo'], [88, 'Ciano'], [89, 'Roxo'],
+    [90, 'Branco'], [91, '7 cores'], [92, 'Azul-verde-vermelho'], [93, 'Roxo-ciano-amarelo']] }
+];
 
 // ---------- Estado ----------
 let device = null, writeChar = null;
@@ -171,11 +288,13 @@ async function pump() {
 }
 
 // ---------- Conexão ----------
+const NEED_CONN = ['btnOn', 'btnOff', 'sat', 'bri', 'spd', 'dir0', 'dir1', 'cycGo', 'pixelsGo', 'orderGo'];
 function setStatus(text, connected) {
   $('status').textContent = text;
   $('dot').classList.toggle('on', !!connected);
   $('btnConnect').textContent = connected ? 'Desconectar' : 'Conectar';
-  for (const id of ['btnOn', 'btnOff', 'sat', 'bri']) $(id).disabled = !connected;
+  for (const id of NEED_CONN) $(id).disabled = !connected;
+  document.querySelectorAll('.mode').forEach(b => { b.disabled = !connected; });
 }
 
 async function connect() {
@@ -214,6 +333,7 @@ async function openGatt() {
 function onDisconnected() {
   writeChar = null;
   pending.clear();
+  stopCycle('Conexão perdida; ciclo parado.');
   setStatus('Desconectado', false);
   log('Desconectado');
 }
@@ -248,6 +368,23 @@ function hsvToRgb(h, s, v) {
   else [r, g, b] = [c, 0, x];
   return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
 }
+function rgbToHsv(r, g, b) {            // devolve [matiz 0-360, saturação 0-1000]
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) {
+    if (mx === r) h = ((g - b) / d) % 6;
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+  }
+  return [Math.round(h), Math.round((mx ? d / mx : 0) * 1000)];
+}
+const toHexColor = (h, s) => '#' + hsvToRgb(h, s / 1000, 1).map(v => v.toString(16).padStart(2, '0')).join('');
+function fromHexColor(hx) {
+  const n = parseInt(hx.slice(1), 16);
+  return rgbToHsv((n >> 16) & 255, (n >> 8) & 255, n & 255);
+}
 
 let wheelImg = null;
 function drawWheel() {
@@ -261,8 +398,7 @@ function drawWheel() {
       if (dist > R) { d[i + 3] = 0; continue; }
       const h = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
       const [r, g, b] = hsvToRgb(h, 1, 1);
-      // centro mais claro para mostrar a saturação
-      const s = dist / R;
+      const s = dist / R;      // centro mais claro para mostrar a saturação
       d[i] = Math.round(r * s + 255 * (1 - s));
       d[i + 1] = Math.round(g * s + 255 * (1 - s));
       d[i + 2] = Math.round(b * s + 255 * (1 - s));
@@ -270,7 +406,6 @@ function drawWheel() {
     }
   }
   ctx.putImageData(wheelImg, 0, 0);
-  // marcador
   const a = hue * Math.PI / 180, rr = (sat / 1000) * R;
   const px = R + Math.cos(a) * rr, py = R + Math.sin(a) * rr;
   ctx.beginPath(); ctx.arc(px, py, 18, 0, 7);
@@ -296,10 +431,9 @@ function fromPointer(ev) {
   const R = rect.width / 2;
   const dx = ev.clientX - rect.left - R, dy = ev.clientY - rect.top - R;
   hue = Math.round((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360);
-  // a roda só controla o matiz; a saturação fica no slider e no raio
   sat = Math.max(0, Math.min(1000, Math.round(Math.hypot(dx, dy) / R * 1000)));
   if (sat > 900) sat = 1000;       // borda = cor plena
-  applyColor();
+  userColor();
 }
 let dragging = false;
 canvas.addEventListener('pointerdown', e => { dragging = true; canvas.setPointerCapture(e.pointerId); fromPointer(e); });
@@ -307,7 +441,9 @@ canvas.addEventListener('pointermove', e => { if (dragging) fromPointer(e); });
 canvas.addEventListener('pointerup', () => { dragging = false; });
 canvas.addEventListener('pointercancel', () => { dragging = false; });
 
-$('sat').addEventListener('input', e => { sat = +e.target.value; applyColor(); });
+// qualquer ajuste manual de cor/brilho interrompe um ciclo em andamento e sai do modo pronto
+function userColor() { stopCycle(); clearActiveMode(); applyColor(); }
+$('sat').addEventListener('input', e => { sat = +e.target.value; userColor(); });
 
 // ---------- Brilho ----------
 function applyBri(sendIt = true) {
@@ -316,7 +452,7 @@ function applyBri(sendIt = true) {
   store('bri', bri);
   if (sendIt && writeChar) enqueue('bri', cmdBright(bri));
 }
-$('bri').addEventListener('input', e => { bri = Math.max(3, +e.target.value); applyBri(); });
+$('bri').addEventListener('input', e => { bri = Math.max(3, +e.target.value); stopCycle(); applyBri(); });
 
 // ---------- Cores rápidas ----------
 const quick = [
@@ -331,14 +467,189 @@ for (const [name, h, s] of quick) {
   b.className = 'sw'; b.title = name; b.setAttribute('aria-label', name);
   const [r, g, bl] = hsvToRgb(h, s / 1000, 1);
   b.style.background = `rgb(${r},${g},${bl})`;
-  b.addEventListener('click', () => { hue = h; sat = s; applyColor(); });
+  b.addEventListener('click', () => { hue = h; sat = s; userColor(); });
   sw.appendChild(b);
 }
 
+// ---------- Modos prontos ----------
+let modeTab = +load('modeTab', 0), activeMode = null;
+function clearActiveMode() {
+  activeMode = null;
+  document.querySelectorAll('.mode.active').forEach(b => b.classList.remove('active'));
+}
+function renderModes() {
+  const tabs = $('modeTabs'), list = $('modeList');
+  tabs.innerHTML = ''; list.innerHTML = '';
+  MODES.forEach((m, i) => {
+    const t = document.createElement('button');
+    t.className = 'tab' + (i === modeTab ? ' active' : '');
+    t.textContent = m.tab;
+    t.addEventListener('click', () => { modeTab = i; store('modeTab', i); renderModes(); });
+    tabs.appendChild(t);
+  });
+  for (const [idx, name] of MODES[modeTab].items) {
+    const b = document.createElement('button');
+    b.className = 'mode' + (idx === activeMode ? ' active' : '');
+    b.textContent = name;
+    b.disabled = !(writeChar);
+    b.addEventListener('click', () => {
+      stopCycle();
+      activeMode = idx;
+      enqueue('mode', cmdMode(idx));
+      document.querySelectorAll('.mode.active').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+    });
+    list.appendChild(b);
+  }
+}
+renderModes();
+
+$('spd').value = load('spd', 50); $('spdVal').textContent = $('spd').value;
+$('spd').addEventListener('input', e => {
+  const v = +e.target.value; $('spdVal').textContent = v; store('spd', v);
+  enqueue('speed', cmdSpeed(v));
+});
+$('dir0').addEventListener('click', () => { setDir(0); });
+$('dir1').addEventListener('click', () => { setDir(1); });
+function setDir(d) {
+  $('dir0').classList.toggle('active', d === 0);
+  $('dir1').classList.toggle('active', d === 1);
+  enqueue('dir', cmdDir(d));
+}
+
+// ---------- Ajustes da fita ----------
+$('pixels').value = load('pixels', 30);
+$('pixelsGo').addEventListener('click', () => {
+  const n = Math.max(8, Math.min(300, Math.round(+$('pixels').value || 30)));
+  $('pixels').value = n; store('pixels', n);
+  enqueue('pixels', cmdPixels(n));
+});
+$('orderGo').addEventListener('click', () => enqueue('order', cmdOrder(+$('order').value)));
+
+// ---------- Ciclos personalizados ----------
+// etapa = { h: matiz 0-360, s: saturação 0-1000, b: brilho 1-100 (%), ms: duração em ms }
+let steps = [];
+try { steps = JSON.parse(load('steps', '[]')); } catch (e) { steps = []; }
+if (!Array.isArray(steps)) steps = [];
+const cyc = { running: false, timer: null, t0: 0, last: { h: -1, s: -1, b: -1 }, wake: null };
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function saveSteps() { store('steps', JSON.stringify(steps)); }
+
+function renderSteps() {
+  const box = $('steps');
+  box.innerHTML = '';
+  steps.forEach((st, i) => {
+    const row = document.createElement('div');
+    row.className = 'step';
+
+    const col = document.createElement('input');
+    col.type = 'color'; col.value = toHexColor(st.h, st.s);
+    col.addEventListener('input', () => { [st.h, st.s] = fromHexColor(col.value); saveSteps(); });
+
+    const mid = document.createElement('div');
+    const bl = document.createElement('div'); bl.className = 'bl'; bl.textContent = 'Brilho ' + st.b + '%';
+    const br = document.createElement('input');
+    br.type = 'range'; br.min = 1; br.max = 100; br.value = st.b;
+    br.addEventListener('input', () => { st.b = +br.value; bl.textContent = 'Brilho ' + st.b + '%'; saveSteps(); });
+    mid.append(bl, br);
+
+    const dur = document.createElement('input');
+    dur.type = 'number'; dur.min = 0.1; dur.step = 0.1; dur.value = (st.ms / 1000).toFixed(1);
+    dur.title = 'Duração em segundos';
+    dur.addEventListener('change', () => { st.ms = clamp(Math.round((+dur.value || 1) * 1000), 100, 600000); saveSteps(); });
+
+    const del = document.createElement('button');
+    del.textContent = '✕'; del.setAttribute('aria-label', 'Remover etapa');
+    del.addEventListener('click', () => { steps.splice(i, 1); saveSteps(); renderSteps(); });
+
+    row.append(col, mid, dur, del);
+    box.appendChild(row);
+  });
+}
+
+$('addStep').addEventListener('click', () => {
+  steps.push({ h: hue, s: sat, b: 100, ms: 1000 });
+  saveSteps(); renderSteps();
+});
+$('clearSteps').addEventListener('click', () => { stopCycle(); steps = []; saveSteps(); renderSteps(); });
+$('fade').checked = load('fade', '1') === '1';
+$('fade').addEventListener('change', e => store('fade', e.target.checked ? '1' : '0'));
+
+const PRESETS = {
+  rainbow: () => ({ fade: true, steps: [0, 60, 120, 180, 240, 300].map(h => ({ h, s: 1000, b: 100, ms: 1500 })) }),
+  breathe: () => ({ fade: true, steps: [{ h: hue, s: sat, b: 100, ms: 2000 }, { h: hue, s: sat, b: 2, ms: 2000 }] }),
+  strobe:  () => ({ fade: false, steps: [{ h: hue, s: sat, b: 100, ms: 350 }, { h: hue, s: sat, b: 1, ms: 350 }] }),
+  police:  () => ({ fade: false, steps: [{ h: 0, s: 1000, b: 100, ms: 350 }, { h: 240, s: 1000, b: 100, ms: 350 }] }),
+  fire:    () => ({ fade: true, steps: [
+    { h: 20, s: 1000, b: 100, ms: 700 }, { h: 32, s: 1000, b: 55, ms: 600 },
+    { h: 10, s: 1000, b: 90, ms: 800 }, { h: 36, s: 900, b: 45, ms: 700 }] })
+};
+$('preset').addEventListener('change', e => {
+  const p = PRESETS[e.target.value];
+  e.target.value = '';
+  if (!p) return;
+  stopCycle();
+  const r = p();
+  steps = r.steps; $('fade').checked = r.fade; store('fade', r.fade ? '1' : '0');
+  saveSteps(); renderSteps();
+});
+
+// Calcula (matiz, saturação, brilho) no instante t (ms) do ciclo.
+function cycleAt(list, t, fade) {
+  const total = list.reduce((a, s) => a + s.ms, 0);
+  let x = ((t % total) + total) % total, i = 0;
+  while (i < list.length - 1 && x >= list[i].ms) { x -= list[i].ms; i++; }
+  const a = list[i];
+  if (!fade || list.length === 1) return { h: a.h, s: a.s, b: a.b };
+  const b = list[(i + 1) % list.length], p = x / a.ms;
+  const dh = ((b.h - a.h + 540) % 360) - 180;       // caminho mais curto no círculo de cores
+  return {
+    h: Math.round((a.h + dh * p + 360) % 360),
+    s: Math.round(a.s + (b.s - a.s) * p),
+    b: Math.round(a.b + (b.b - a.b) * p)
+  };
+}
+
+function cycleTick() {
+  if (!writeChar) { stopCycle(); return; }
+  const v = cycleAt(steps, Date.now() - cyc.t0, $('fade').checked);
+  if (v.h !== cyc.last.h || v.s !== cyc.last.s) enqueue('color', cmdColor(v.h, v.s));
+  if (v.b !== cyc.last.b) enqueue('bri', cmdBright(Math.max(3, v.b * 10)));
+  cyc.last = v;
+}
+
+async function startCycle() {
+  if (!writeChar) return;
+  if (!steps.length) { $('cycState').textContent = 'Adicione ao menos uma etapa.'; return; }
+  clearActiveMode();
+  cyc.running = true; cyc.t0 = Date.now(); cyc.last = { h: -1, s: -1, b: -1 };
+  $('cycGo').textContent = '■ Parar ciclo';
+  $('cycGo').classList.add('danger'); $('cycGo').classList.remove('primary');
+  $('cycState').textContent = 'Ciclo em execução…';
+  cycleTick();
+  cyc.timer = setInterval(cycleTick, 180);
+  try { if (navigator.wakeLock) cyc.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+
+function stopCycle(msg) {
+  if (!cyc.running) return;
+  cyc.running = false;
+  clearInterval(cyc.timer); cyc.timer = null;
+  try { if (cyc.wake) cyc.wake.release(); } catch (e) {}
+  cyc.wake = null;
+  $('cycGo').textContent = '▶ Iniciar ciclo';
+  $('cycGo').classList.remove('danger'); $('cycGo').classList.add('primary');
+  $('cycState').textContent = msg || '';
+}
+
+$('cycGo').addEventListener('click', () => { if (cyc.running) stopCycle('Ciclo parado.'); else startCycle(); });
+
 // ---------- Início ----------
-log('Página v2 carregada. Web Bluetooth: ' + (navigator.bluetooth ? 'sim' : 'não'));
+log('Página v3 carregada. Web Bluetooth: ' + (navigator.bluetooth ? 'sim' : 'não'));
 hue = +load('hue', 0); sat = +load('sat', 1000); bri = +load('bri', 1000);
 applyColor(false); applyBri(false);
+renderSteps();
 if (!navigator.bluetooth) {
   $('unsupported').style.display = 'block';
   $('btnConnect').disabled = true;
