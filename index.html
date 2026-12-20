@@ -105,9 +105,12 @@
 "use strict";
 
 // ---------- Protocolo (extraído do app MR Star) ----------
-const SERVICE = 0xFFF0;
-const CHAR_WRITE = 0xFFF3;
-const CHAR_NOTIFY = 0xFFF4;
+// UUIDs completos (alguns navegadores, como o Bluefy, não aceitam o formato curto 0xFFF0)
+const uuid16 = n => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
+const SERVICE = uuid16(0xFFF0);
+const CHAR_WRITE = uuid16(0xFFF3);
+const CHAR_NOTIFY = uuid16(0xFFF4);
+const ADV_SERVICE = uuid16(0x2022);
 
 const u16 = n => [(n >> 8) & 0xFF, n & 0xFF];
 function frame(cmd, data) {
@@ -126,6 +129,16 @@ const logEl = $('log');
 function log(msg) {
   const t = new Date().toLocaleTimeString();
   logEl.textContent = (t + '  ' + msg + '\n' + logEl.textContent).slice(0, 4000);
+}
+function errText(e) {
+  if (e === undefined || e === null) return 'erro vazio';
+  if (typeof e === 'string') return e;
+  let parts = [];
+  if (e.name) parts.push(e.name);
+  if (e.message) parts.push(e.message);
+  if (!parts.length) { try { parts.push(JSON.stringify(e)); } catch (x) {} }
+  if (!parts.length || parts.join('') === '{}') parts.push(String(e));
+  return parts.join(': ');
 }
 const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join(' ').toUpperCase();
 
@@ -150,7 +163,7 @@ async function pump() {
         else await writeChar.writeValue(bytes);
         log('→ ' + hex(bytes));
       } catch (e) {
-        log('Erro ao enviar: ' + e.message);
+        log('Erro ao enviar: ' + errText(e));
       }
       await new Promise(r => setTimeout(r, 70));
     }
@@ -168,14 +181,14 @@ function setStatus(text, connected) {
 async function connect() {
   const opts = $('showAll').checked
     ? { acceptAllDevices: true, optionalServices: [SERVICE] }
-    : { filters: [{ namePrefix: 'GATT' }, { services: [0x2022] }], optionalServices: [SERVICE] };
+    : { filters: [{ namePrefix: 'GATT' }, { services: [ADV_SERVICE] }], optionalServices: [SERVICE] };
   setStatus('Procurando…', false);
   try {
     device = await navigator.bluetooth.requestDevice(opts);
     device.addEventListener('gattserverdisconnected', onDisconnected);
     await openGatt();
   } catch (e) {
-    log('Conexão cancelada/falhou: ' + e.message);
+    log('Conexão falhou: ' + errText(e));
     setStatus('Desconectado', false);
   }
 }
@@ -191,7 +204,7 @@ async function openGatt() {
     n.addEventListener('characteristicvaluechanged', ev => {
       log('← ' + hex(new Uint8Array(ev.target.value.buffer)));
     });
-  } catch (e) { log('Notificações indisponíveis: ' + e.message); }
+  } catch (e) { log('Notificações indisponíveis: ' + errText(e)); }
   setStatus('Conectado: ' + (device.name || 'dispositivo'), true);
   log('Conectado');
   enqueue('bri', cmdBright(bri));
@@ -323,6 +336,7 @@ for (const [name, h, s] of quick) {
 }
 
 // ---------- Início ----------
+log('Página v2 carregada. Web Bluetooth: ' + (navigator.bluetooth ? 'sim' : 'não'));
 hue = +load('hue', 0); sat = +load('sat', 1000); bri = +load('bri', 1000);
 applyColor(false); applyBri(false);
 if (!navigator.bluetooth) {
