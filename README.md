@@ -31,6 +31,7 @@ O controlador não tem comando para LEDs individuais: o app original só envia c
 
 - Cor (roda + saturação), brilho, cores rápidas, ligar/desligar.
 - 52 modos prontos do app, com velocidade e sentido.
+- Barra de LEDs: acende só os primeiros K LEDs (usa o comando de quantidade de pixels).
 - Editor de ciclos próprios (sequência de cores com tempo, transição suave ou corte), com exemplos.
 - Ajustes: quantidade de pixels e ordem das cores.
 

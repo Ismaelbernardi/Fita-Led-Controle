@@ -121,6 +121,20 @@
   </div>
 
   <div class="card">
+    <h2>Barra de LEDs</h2>
+    <div class="label"><span>LEDs acesos, a partir do início</span><span id="barVal">100 de 100</span></div>
+    <input type="range" id="bar" min="8" max="100" value="100" disabled>
+    <div class="row" style="margin-top:10px;align-items:center">
+      <span class="small" style="flex:none">Total da fita</span>
+      <input type="number" id="total" min="8" max="300" value="100" style="flex:1">
+      <button id="barFull" disabled>Fita toda</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="below8"> Testar abaixo de 8 LEDs (o app original não permite; o controlador pode ignorar)</label>
+    <p class="small">Acende só os primeiros LEDs e vale também para os modos e ciclos. O valor é enviado ao soltar o dedo
+    e fica gravado no controlador, então evite ficar mexendo muitas vezes seguidas. Use "Fita toda" para voltar ao normal.</p>
+  </div>
+
+  <div class="card">
     <h2>Modos prontos</h2>
     <div class="tabs" id="modeTabs"></div>
     <div class="modes" id="modeList"></div>
@@ -288,7 +302,7 @@ async function pump() {
 }
 
 // ---------- Conexão ----------
-const NEED_CONN = ['btnOn', 'btnOff', 'sat', 'bri', 'spd', 'dir0', 'dir1', 'cycGo', 'pixelsGo', 'orderGo'];
+const NEED_CONN = ['btnOn', 'btnOff', 'sat', 'bri', 'spd', 'dir0', 'dir1', 'cycGo', 'pixelsGo', 'orderGo', 'bar', 'barFull'];
 function setStatus(text, connected) {
   $('status').textContent = text;
   $('dot').classList.toggle('on', !!connected);
@@ -518,13 +532,38 @@ function setDir(d) {
 }
 
 // ---------- Ajustes da fita ----------
-$('pixels').value = load('pixels', 30);
+$('pixels').value = load('pixels', 100);
 $('pixelsGo').addEventListener('click', () => {
   const n = Math.max(8, Math.min(300, Math.round(+$('pixels').value || 30)));
   $('pixels').value = n; store('pixels', n);
   enqueue('pixels', cmdPixels(n));
+  if (typeof total !== 'undefined') {
+    if (n > total) { total = n; $('total').value = n; store('total', n); }
+    barK = n; barLimits(); showBar(); store('barK', n);
+  }
 });
 $('orderGo').addEventListener('click', () => enqueue('order', cmdOrder(+$('order').value)));
+
+// ---------- Barra de LEDs (acende só os primeiros K) ----------
+let total = Math.max(8, Math.min(300, Math.round(+load('total', 100) || 100)));
+let barK = Math.max(1, Math.min(total, Math.round(+load('barK', total) || total)));
+function barLimits() { const b = $('bar'); b.min = $('below8').checked ? 1 : 8; b.max = total; }
+function showBar() { $('bar').value = barK; $('barVal').textContent = barK + ' de ' + total; }
+function sendBar() {
+  $('pixels').value = barK; store('pixels', barK); store('barK', barK);
+  enqueue('pixels', cmdPixels(barK));
+}
+$('total').value = total;
+$('total').addEventListener('change', () => {
+  total = Math.max(8, Math.min(300, Math.round(+$('total').value || 100)));
+  $('total').value = total; store('total', total);
+  barK = Math.min(barK, total); barLimits(); showBar();
+});
+$('bar').addEventListener('input', e => { barK = +e.target.value; $('barVal').textContent = barK + ' de ' + total; });
+$('bar').addEventListener('change', sendBar);
+$('barFull').addEventListener('click', () => { barK = total; showBar(); sendBar(); });
+$('below8').addEventListener('change', () => { barLimits(); showBar(); });
+barLimits(); showBar();
 
 // ---------- Ciclos personalizados ----------
 // etapa = { h: matiz 0-360, s: saturação 0-1000, b: brilho 1-100 (%), ms: duração em ms }
@@ -646,7 +685,7 @@ function stopCycle(msg) {
 $('cycGo').addEventListener('click', () => { if (cyc.running) stopCycle('Ciclo parado.'); else startCycle(); });
 
 // ---------- Início ----------
-log('Página v3 carregada. Web Bluetooth: ' + (navigator.bluetooth ? 'sim' : 'não'));
+log('Página v4 carregada. Web Bluetooth: ' + (navigator.bluetooth ? 'sim' : 'não'));
 hue = +load('hue', 0); sat = +load('sat', 1000); bri = +load('bri', 1000);
 applyColor(false); applyBri(false);
 renderSteps();
